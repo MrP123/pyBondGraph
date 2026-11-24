@@ -1,4 +1,4 @@
-from pyBondGraph import BondGraph, Bond, SourceEffort, Capacitor, Resistor,  OneJunction, ZeroJunction
+from pyBondGraph import BondGraph, Bond, SourceEffort, Capacitor, Resistor,  OneJunction, ZeroJunction, DAESolution
 
 import sympy as sp
 import matplotlib.pyplot as plt
@@ -22,14 +22,27 @@ bond_graph.add_bond(Bond(junction0_CC, capacitor2, "effort_out")) # If parallel 
 bond_graph.plot()
 plt.show()
 
-A, B, C, D, x, n_states, n_inputs, n_outputs = bond_graph.get_state_space()
+# A, B, C, D, x, n_states, n_inputs, n_outputs = bond_graph.get_state_space()
+sol = bond_graph.get_solution_equations(allow_dae=True)
+
+print("Matrix E:")
+sp.pprint(sol.E)
+print("\nMatrix A:")
+sp.pprint(sol.A)
+print("\nMatrix B:")
+sp.pprint(sol.B)
+
+for c in sol.constraints:
+    sp.pprint(c)
+
+    
 
 # Print results
-print("Matrix A:")
-sp.pprint(A)
-print("\nMatrix B:")
-sp.pprint(B)
-print("\nMatrix C:")
-sp.pprint(C)
-print("\nMatrix D:")
-sp.pprint(D)
+#print("Matrix A:")
+#sp.pprint(A)
+#print("\nMatrix B:")
+#sp.pprint(B)
+#print("\nMatrix C:")
+#sp.pprint(C)
+#print("\nMatrix D:")
+#sp.pprint(D)

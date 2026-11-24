@@ -1,4 +1,4 @@
-from .core import Bond, Causality, CausalityError, DerivativeCausalityError, Port  # port is a type alias: dict[str, Node]
+from .core import Bond, Causality, CausalityError, DerivativeCausalityError, Port, ODESolution, DAESolution, BondgraphSolution, IsDAEError
 from .elements import (
     SourceEffort,
     SourceFlow,
@@ -44,6 +44,10 @@ __all__ = [
     "SubBondGraph",
     "CausalityError",
     "DerivativeCausalityError",
+    "IsDAEError",
+    "DAESolution",
+    "ODESolution",
+    "BondgraphSolution",
     "to_numpy",
     "to_control_ss",
     "to_fmu",

@@ -12,10 +12,11 @@ import matplotlib.pyplot as plt
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from .core import Causality, CausalityError, DerivativeCausalityError, Node, StatefulElement, Bond, ElementOnePort, ElementTwoPort, Junction
+from .core import CausalityError, DerivativeCausalityError, IsDAEError
+from .core import Causality, Node, StatefulElement, Bond, ElementOnePort, ElementTwoPort, Junction
 from .elements import SourceEffort, SourceFlow, Capacitor, Inductor, Resistor, Transformer, Gyrator, OneJunction, ZeroJunction
 
-from .core import Port
+from .core import Port, ODESolution, DAESolution, BondgraphSolution
 from .numerics import to_numpy, to_control_ss
 from .fmu_export import to_fmu
 
@@ -46,7 +47,7 @@ class BondGraph:
         self.equations: list[sp.Expr] = []
         self.inputs: list[sp.Symbol] = []
 
-        self.solution: SolutionType = None
+        self.solution: BondgraphSolution | None = None
 
     def add_bond(self, bond: Bond) -> None:
         """Adds a bond to the bond graph by appending it to `self.bonds`.
@@ -171,16 +172,12 @@ class BondGraph:
             elif isinstance(element, Junction):
                 self.equations.extend(element.equations)
 
-    def get_solution_equations(self) -> SolutionType:
-        """Returns the symbolic equations defining the solution of the bond graph.
-        The solution is computed by solving the accumulated equations of the bond graph symbolically using `sympy.solve`.
+    def _prepare_equations(self) -> None:
+        """Prepare equations for solving as either ODE or DAE system"""
 
-        Returns
-        -------
-        SolutionType
-            A dictionary mapping each symbolic variable to its solved expression.
-            The keys include the time derivatives of the state variables and the efforts and flows of all bonds.
-        """
+        # Reset state variables and equations to ensure a clean start
+        self.state_vars: list[sp.Expr] = []
+        self.equations: list[sp.Expr] = []
 
         # Auto-assign causality if any bonds lack it
         if any(b.causality is None for b in self.bonds):
@@ -188,13 +185,128 @@ class BondGraph:
 
         self.__handle_bonds()
         self.__handle_equations()
-        state_derivatives = [sp.Derivative(var, "t") for var in self.state_vars]
-        self.solution = sp.solve(
-            self.equations,
-            state_derivatives
+
+
+    def _solve_ode(self) -> ODESolution:
+        x = self.state_vars
+        x_dot = [sp.Derivative(var, "t") for var in x]
+
+        unknowns = (
+            x_dot
             + [b.effort for b in self.bonds]
-            + [b.flow for b in self.bonds],
+            + [b.flow for b in self.bonds]
         )
+        
+        solution = sp.solve(
+            self.equations,
+            unknowns
+        )
+
+        if not solution or not all(var in solution for var in unknowns):
+            raise IsDAEError("No complete, explicit ODE solution found")
+
+        return ODESolution(equations=solution)
+
+    def _solve_dae(self) -> DAESolution:
+        # If DAEs are allowed, we can try to find a solution in residual form, only for linear systems in the current implementation.
+        x = self.state_vars
+        x_dot = [sp.Derivative(var, "t") for var in x]
+        u = self.inputs
+
+        # Build residual form of the linear(!) DAE system
+        # R = F(x, xdot, u) = 0
+        residuals = []
+        for eq in self.equations:
+            if isinstance(eq, sp.Equality):
+                residuals.append(eq.lhs - eq.rhs)
+            else:
+                residuals.append(eq)
+        
+        # As the DAE system is linear we can split it into a matrix form
+        # M * [xdot, x, u, bond_vars] = rhs
+        # This form implies we can split M into submatrices that correspond to the typicall matrices of the linear DAE-System
+        bond_vars = [b.effort for b in self.bonds] + [b.flow for b in self.bonds]
+        M, rhs = sp.linear_eq_to_matrix(residuals, x_dot + x + u + bond_vars)
+
+        if not all(sp.simplify(v) == 0 for v in rhs):
+            raise IsDAEError("Residuals are not homogeneous, which is unexpected for a linear homogeneous system. This can currently not be handled by pyBondGraph.")
+        
+        # If the system is linear and homogeneous (I think, need to double check, we can eliminate the bond variables to get a reduced system of the form
+        n_x = len(x)
+        n_u = len(u)            
+        M_q = M[:, :n_x + n_x + n_u]  # xdot, x, u columns
+        M_w = M[:, n_x + n_x + n_u:]  # bond-variable columns
+
+        # We are looking for a solution where L * M_w = 0, so we can eliminate the bond variables and get a reduced system of the form
+        # This is what the null space of our matrix M_w can tell us, so we can use sympy's nullspace function to get the matrix L
+        # nullspace() returns a list of vectors that span the null space of the matrix, so we need to stack column-wise to get the matrix L that we are looking for
+        # We can check if this worked by computing L.T * M_w, which should be a zero matrix if we did everything correctly
+        L_basis = M_w.T.nullspace()
+        if not L_basis:
+            raise ValueError("The null space of M_w is empty. The system may be overconstrained or inconsistent.")
+        L = sp.Matrix.hstack(*L_basis)
+        M_reduced = L.T * M_q
+                    
+        # From the reduced matrix M_reduced we can now extract the submatrices
+        # The splitting is dependent on the order of the vars in the call to linear_eq_to_matrix()!
+        # As we were in residual form the linear DAE equation was: E * xdot - A * x - B * u = 0 we need to change the sign of A and B for the usual convention.
+        E = M_reduced[:, :n_x]
+        A = -M_reduced[:, n_x:2*n_x]
+        B = -M_reduced[:, 2*n_x:]
+
+
+        q = sp.Matrix(x_dot + x + u)
+                    
+        constraints = []
+        left_null = E.T.nullspace()
+        for col_vec in left_null:
+            # If the system is without constraints, this should be zero --> we already known it will not be
+            # Otherwise we would have found a nice ODE solution in explcit form and would not have branched here
+            constraint_mat = (col_vec.T * (M_reduced * q)) # 1x1 matrix
+            constraint = constraint_mat[0] # extract the scalar from the 1x1 matrix
+            constraints.append(constraint)
+
+        # Other way of finding the constraints
+        #lam = sp.Symbol("lambda") # eigenvalue
+        #char_polynomial = (A - lam * E).det()
+        #lam = sp.solve(char_polynomial, lam)
+        #n_states = A.shape[0]  # number of states is the number of rows in A
+        #n_constraints = n_states - len(lam)
+
+        return DAESolution(E=E, A=A, B=B, constraints=constraints, residuals=residuals)
+    
+    def get_solution_equations(self, allow_dae: bool = False) -> BondgraphSolution:
+        """Returns the symbolic equations defining the solution of the bond graph.
+        The solution is computed by solving the accumulated equations of the bond graph symbolically using `sympy.solve`.
+        The solution is expected to be an ODE system, but if the system is a DAE system, it can be returned if `allow_dae` is set to True.
+
+        Returns
+        -------
+        BondgraphSolution
+            The symbolic solution of the bond graph equations, either as an ODE or DAE system. The latter only if `allow_dae` is set to True.
+        """
+
+        if isinstance(self.solution, ODESolution):
+            return self.solution
+
+        if isinstance(self.solution, DAESolution):
+            if allow_dae:
+                return self.solution
+            else:
+                raise IsDAEError("The bond graph solution is a DAE system. By default this is not allowed, as they are difficult to handle. Set allow_dae=True try finding a DAE solution.")
+
+        # Otherwise the solution is not yet computed, so we need to prepare the equations and solve them
+        self._prepare_equations()
+
+        try:
+            self.solution = self._solve_ode()
+
+        except IsDAEError:
+            if not allow_dae:
+                raise IsDAEError("The bond graph solution is a DAE system. By default this is not allowed, as they are difficult to handle. Set allow_dae=True try finding a DAE solution.")
+
+            self.solution = self._solve_dae()
+
         return self.solution
 
     def get_state_space(self) -> tuple[sp.Matrix, sp.Matrix, sp.Matrix, sp.Matrix, sp.Matrix, int, int, int]:
@@ -234,8 +346,12 @@ class BondGraph:
 
         # Retrieve solution if needed
         if self.solution is None:
-            if not self.get_solution_equations():
-                raise ValueError("Could not compute solution.")
+            self.get_solution_equations()
+
+        if isinstance(self.solution, DAESolution):
+            raise IsDAEError("The bond graph solution is a DAE system. State space representation is only available for ODE systems. If you want to work with DAEs, you need to handle the DAESolution object directly.")
+
+        solution = self.solution.equations
 
         n_states = len(self.state_vars)
         n_inputs = len(self.inputs)  # Number of inputs (sources)
@@ -253,12 +369,12 @@ class BondGraph:
         f: sp.Matrix = sp.zeros(n_states, 1)
         for i, state_var in enumerate(self.state_vars):
             state_deriv = sp.Derivative(state_var, "t")  # symbolic derivative dx/dt
-            f[i] = self.solution[state_deriv]
+            f[i] = solution[state_deriv]
 
         h: sp.Matrix = sp.zeros(n_outputs, 1)  # efforts then flows
         for i, bond in enumerate(self.bonds):
-            h[i] = self.solution[bond.effort]
-            h[i + n_outputs // 2] = self.solution[bond.flow]
+            h[i] = solution[bond.effort]
+            h[i + n_outputs // 2] = solution[bond.flow]
 
         A = f.jacobian(self.state_vars)
         B = f.jacobian(self.inputs)

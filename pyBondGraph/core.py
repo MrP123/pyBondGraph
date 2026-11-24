@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from enum import Enum
+from dataclasses import dataclass
 
 import sympy as sp
 
@@ -28,6 +29,11 @@ class DerivativeCausalityError(CausalityError):
     Derivative causality turns the system into a DAE (differential-algebraic equation) which cannot directly be transformed into state-space representation.
     Consider adding a small resistance (or the like) between conflicting storage elements or restructuring the model.
     """
+    pass
+
+
+class IsDAEError(Exception):
+    """Raised when the system of equations cannot be solved in explicit form, indicating that the system is a DAE (differential-algebraic equation) rather than an ODE (ordinary differential equation)."""
     pass
 
 
@@ -283,3 +289,21 @@ class ElementTwoPort(Node, ABC):
 
 # Type alias — a port mapping is simply {name: node, ...}.
 type Port = dict[str, Node]
+
+
+
+@dataclass
+class ODESolution:
+    """Represents the (potentially non-linear) solution to an Ordinary Differential Equation (ODE) system in explicit form."""
+    equations: dict[sp.Expr, sp.Expr]
+
+@dataclass
+class DAESolution:
+    """Represents the solution to a Differential-Algebraic Equation (DAE) system."""
+    E: sp.Matrix
+    A: sp.Matrix
+    B: sp.Matrix
+    constraints: list[sp.Expr]
+    residuals: list[sp.Expr]
+
+type BondgraphSolution = ODESolution | DAESolution
