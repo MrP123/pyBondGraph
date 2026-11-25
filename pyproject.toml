@@ -18,7 +18,7 @@ classifiers = [
     "Development Status :: 4 - Beta",
 ]
 
-license = "CC-BY-NC-SA-4.0"
+license = "BSD-3-Clause"
 
 dynamic = ["dependencies"]
 
