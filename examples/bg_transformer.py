@@ -1,4 +1,4 @@
-from pyBondGraph import BondGraph, Bond, SourceEffort, Inductor, Capacitor, Resistor, Transformer, OneJunction, ZeroJunction
+from pyBondGraph import BondGraph, Causality, SourceEffort, Inductor, Capacitor, Resistor, Transformer, OneJunction, ZeroJunction
 
 import sympy as sp
 import numpy as np
@@ -17,13 +17,13 @@ transformer = Transformer("T1", "T1")
 junction1 = OneJunction("J1")
 junction0 = ZeroJunction("J0")
 
-bond_graph.add_bond(Bond(voltage_source, junction1, "effort_out"))
-bond_graph.add_bond(Bond(junction1, resistor2, "flow_out"))
-bond_graph.add_bond(Bond(junction1, inductor, "effort_out"))
-bond_graph.add_bond(Bond(junction1, transformer, "flow_out"))
-bond_graph.add_bond(Bond(transformer, junction0, "flow_out"))
-bond_graph.add_bond(Bond(junction0, capacitor, "flow_out"))
-bond_graph.add_bond(Bond(junction0, resistor7, "effort_out"))
+bond_graph.connect(voltage_source, junction1, Causality.EFFORT_OUT)
+bond_graph.connect(junction1, resistor2, Causality.FLOW_OUT)
+bond_graph.connect(junction1, inductor, Causality.EFFORT_OUT)
+bond_graph.connect(junction1, transformer, Causality.FLOW_OUT)
+bond_graph.connect(transformer, junction0, Causality.FLOW_OUT)
+bond_graph.connect(junction0, capacitor, Causality.FLOW_OUT)
+bond_graph.connect(junction0, resistor7, Causality.EFFORT_OUT)
 
 A, B, C, D, x, n_states, n_inputs, n_outputs = bond_graph.get_state_space()
 

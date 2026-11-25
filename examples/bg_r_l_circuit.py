@@ -1,4 +1,4 @@
-from pyBondGraph import BondGraph, Bond, SourceEffort, Inductor, Resistor,  OneJunction, ZeroJunction
+from pyBondGraph import BondGraph, SourceEffort, Inductor, Resistor,  OneJunction, ZeroJunction, Causality
 
 import sympy as sp
 import matplotlib.pyplot as plt
@@ -15,13 +15,13 @@ junction0_RL = ZeroJunction("J0_RL")
 junction0_RR = ZeroJunction("J0_RR")
 junction1 = OneJunction("J1")
 
-bond_graph.add_bond(Bond(voltage_source, junction0_RL, "effort_out"))
-bond_graph.add_bond(Bond(junction0_RL, inductor, "effort_out"))
-bond_graph.add_bond(Bond(junction0_RL, junction1, "effort_out"))
-bond_graph.add_bond(Bond(junction1, resistor1, "flow_out"))
-bond_graph.add_bond(Bond(junction1, junction0_RR, "effort_out"))
-bond_graph.add_bond(Bond(junction0_RR, resistor2, "effort_out"))
-bond_graph.add_bond(Bond(junction0_RR, resistor3, "effort_out"))
+bond_graph.connect(voltage_source, junction0_RL, Causality.EFFORT_OUT)
+bond_graph.connect(junction0_RL, inductor, Causality.EFFORT_OUT)
+bond_graph.connect(junction0_RL, junction1, Causality.EFFORT_OUT)
+bond_graph.connect(junction1, resistor1, Causality.FLOW_OUT)
+bond_graph.connect(junction1, junction0_RR, Causality.EFFORT_OUT)
+bond_graph.connect(junction0_RR, resistor2, Causality.EFFORT_OUT)
+bond_graph.connect(junction0_RR, resistor3, Causality.EFFORT_OUT)
 
 bond_graph.plot()
 plt.show()

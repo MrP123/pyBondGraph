@@ -1,5 +1,4 @@
 from pyBondGraph import (
-    Bond,
     BondGraph,
     SubBondGraph,
     SourceEffort,
@@ -21,8 +20,8 @@ R = Resistor("R", "R")
 C = Capacitor("C", "C")
 j1 = OneJunction("j1")
 
-rc_bg.add_bond(Bond(j1, R, Causality.EFFORT_OUT))
-rc_bg.add_bond(Bond(j1, C, Causality.FLOW_OUT))
+rc_bg.connect(j1, R, Causality.EFFORT_OUT)
+rc_bg.connect(j1, C, Causality.FLOW_OUT)
 
 rc_bg.get_solution_equations()
 
@@ -154,8 +153,9 @@ while True:
         print("\nInterrupted. Continuing...")
 
 solution2 = system2.get_solution_equations()
+
 print(f"State vars after solving: {system2.state_vars}")
-for var, expr in solution2.items():
+for var, expr in solution2.equations.items():
     print(f"  {var} = {expr}")
 
 # Check no symbol collisions

@@ -1,4 +1,4 @@
-from pyBondGraph import BondGraph, Bond, SourceEffort, Inductor, Capacitor, Resistor, OneJunction, ZeroJunction
+from pyBondGraph import BondGraph, Causality, SourceEffort, Inductor, Capacitor, Resistor, OneJunction, ZeroJunction
 from pyBondGraph.core import Junction
 
 import sympy as sp
@@ -24,16 +24,16 @@ junction_mass_2 = OneJunction("J1_2")
 junction_relative = ZeroJunction("J0_r")
 junction_spring_damper = OneJunction("J1_r")
 
-bond_graph.add_bond(Bond(force_input, junction_mass_2, "effort_out"))
-bond_graph.add_bond(Bond(junction_mass_2, mass_2, "effort_out"))
-bond_graph.add_bond(Bond(junction_mass_2, junction_relative, "flow_out"))
-bond_graph.add_bond(Bond(junction_relative, junction_spring_damper, "flow_out"))
-bond_graph.add_bond(Bond(junction_spring_damper, spring_2, "flow_out"))
-bond_graph.add_bond(Bond(junction_spring_damper, damper_2, "flow_out"))
-bond_graph.add_bond(Bond(junction_relative, junction_mass_1, "effort_out"))
-bond_graph.add_bond(Bond(junction_mass_1, mass_1, "effort_out"))
-bond_graph.add_bond(Bond(junction_mass_1, spring_1, "flow_out"))
-bond_graph.add_bond(Bond(junction_mass_1, damper_1, "flow_out"))
+bond_graph.connect(force_input, junction_mass_2, Causality.EFFORT_OUT)
+bond_graph.connect(junction_mass_2, mass_2, Causality.EFFORT_OUT)
+bond_graph.connect(junction_mass_2, junction_relative, Causality.FLOW_OUT)
+bond_graph.connect(junction_relative, junction_spring_damper, Causality.FLOW_OUT)
+bond_graph.connect(junction_spring_damper, spring_2, Causality.FLOW_OUT)
+bond_graph.connect(junction_spring_damper, damper_2, Causality.FLOW_OUT)
+bond_graph.connect(junction_relative, junction_mass_1, Causality.EFFORT_OUT)
+bond_graph.connect(junction_mass_1, mass_1, Causality.EFFORT_OUT)
+bond_graph.connect(junction_mass_1, spring_1, Causality.FLOW_OUT)
+bond_graph.connect(junction_mass_1, damper_1, Causality.FLOW_OUT)
 
 A, B, C, D, x, n_states, n_inputs, n_outputs = bond_graph.get_state_space()
 

@@ -28,22 +28,22 @@ j1_i = OneJunction("J1_i")
 j0_i = ZeroJunction("J0_i")
 
 # Ambient temperature as source effort to 1st R-C-branch
-bond_graph.add_bond(Bond(To, j1_e, Causality.EFFORT_OUT))
+bond_graph.connect(To, j1_e, Causality.EFFORT_OUT)
 
 # 1st R-C-branch with add. heat input
-bond_graph.add_bond(Bond(j1_e, Re, Causality.EFFORT_OUT))
-bond_graph.add_bond(Bond(j1_e, j0_e, Causality.FLOW_OUT))
-bond_graph.add_bond(Bond(j0_e, Ce, Causality.FLOW_OUT))
-bond_graph.add_bond(Bond(q_e, j0_e, Causality.FLOW_OUT))
+bond_graph.connect(j1_e, Re, Causality.EFFORT_OUT)
+bond_graph.connect(j1_e, j0_e, Causality.FLOW_OUT)
+bond_graph.connect(j0_e, Ce, Causality.FLOW_OUT)
+bond_graph.connect(q_e, j0_e, Causality.FLOW_OUT)
 
 # Connection between 1st & 2nd R-C-branch
-bond_graph.add_bond(Bond(j0_e, j1_i, Causality.EFFORT_OUT))
+bond_graph.connect(j0_e, j1_i, Causality.EFFORT_OUT)
 
 # 2nd R-C-branch with add. heat input
-bond_graph.add_bond(Bond(j1_i, Ri, Causality.EFFORT_OUT))
-bond_graph.add_bond(Bond(j1_i, j0_i, Causality.FLOW_OUT))
-bond_graph.add_bond(Bond(j0_i, Ci, Causality.FLOW_OUT))
-bond_graph.add_bond(Bond(q_i, j0_i, Causality.FLOW_OUT))
+bond_graph.connect(j1_i, Ri, Causality.EFFORT_OUT)
+bond_graph.connect(j1_i, j0_i, Causality.FLOW_OUT)
+bond_graph.connect(j0_i, Ci, Causality.FLOW_OUT)
+bond_graph.connect(q_i, j0_i, Causality.FLOW_OUT)
 
 # Connection to 3rd R-C-branch could follow here....
 
